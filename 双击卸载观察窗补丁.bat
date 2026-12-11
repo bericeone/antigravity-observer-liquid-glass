@@ -2,17 +2,16 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 echo ======================================================
-echo   反重力观察窗 (Antigravity Observer) 一键安全卸载程序
+echo   Gemini 猫娘观察台 · 反重力观察窗 一键卸载程序
 echo ======================================================
 echo.
-echo 正在安全移除观察窗补丁与 Sidecar 插件（保留原有中文汉化补丁）...
-node setup.cjs --uninstall --kill --relaunch
+node setup.cjs --uninstall
 if errorlevel 1 (
   echo.
-  echo [!] 卸载遇到问题，请关闭 Antigravity 后重试。
+  echo [!] 卸载遇到问题，请查看上方报错信息。
   pause
   exit /b 1
 )
 echo.
-echo [√] 已卸载并恢复 Antigravity！
+echo [√] 已干净卸载 Gemini 猫娘观察台插件！
 timeout /t 3 >nul

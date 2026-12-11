@@ -1,8 +1,8 @@
 {
   "name": "gemini-neko-cockpit",
-  "displayName": "Gemini 猫娘观察台 · Antigravity Observer",
-  "version": "1.3.0",
-  "description": "Google Antigravity（适配 2.35.1+）应用内紧贴右下角 Gemini 猫娘挂件与上下文观察窗：内置经典紫瞳与粉金异瞳两套统一基底五帧表情皮肤，无蓝色焦点边框；出现审查需求/权限确认/提问提示时立即切换专用确认差分、响起提示音并冒泡点名请求主人确认的项目（气泡不可点击穿透且 4 秒自动收起，不遮挡提交按钮）；支持左键三段式思考气泡、每轮对话结束 10 秒额度播报、右键详情卡片与独立挂件设置，兼容输入框下方统计栏与 Sidecar 观察面板。",
+  "displayName": "Gemini 猫娘观察台 · Liquid Glass (Zero-ASAR)",
+  "version": "1.4.0",
+  "description": "Google Antigravity 液态玻璃定制版 Gemini 猫娘挂件与上下文观察窗（v1.4.0 免改 app.asar 动态 CDP 注入架构）：不修改客户端 app.asar，更新 Antigravity 永不丢失，与 Obsidian Prism 和平共存；右键详情卡、独立设置面板、上下文观察大弹窗与说话气泡全面升级为 Apple Liquid Glass 实时光学折射质感。",
   "logo": "assets/logo.png",
   "suggestedPrompts": [
     "打开反重力观察窗，看看当前上下文占用和缓存命中率",

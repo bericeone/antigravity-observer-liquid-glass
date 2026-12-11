@@ -1,11 +1,33 @@
-# Gemini 猫娘观察台 · 反重力观察窗（Antigravity Observer v1.3.0）
+# Gemini 猫娘观察台 · 反重力观察窗（Liquid Glass & Zero-ASAR v1.4.0）
 
-> 专为 **Google Antigravity**（已实测适配 `2.35.1`）打造的应用内紧贴右下角 **Gemini 猫娘桌面挂件**与**上下文 / Token / 额度观察窗**（GitHub 仓库：`antigravity-observer`，插件 ID：`gemini-neko-cockpit`，兼容保留 `AG_ZH` 中文汉化补丁）。
+> 基于 [`yunjuanyunshu114-byte/antigravity-observer`](https://github.com/yunjuanyunshu114-byte/antigravity-observer)（MIT License）二次开发的 **Apple Liquid Glass 液态玻璃 & 免改 `app.asar` 动态 CDP 注入版**，动态注入架构参考 [`RMvdesi/obsidian-prism`](https://github.com/RMvdesi/obsidian-prism)。
+> 专为 **Google Antigravity 2.x** 打造的应用内紧贴右下角 **Gemini 猫娘桌面挂件**与**上下文 / Token / 额度观察窗**（插件 ID：`gemini-neko-cockpit`，完全免改 `app.asar`，自动更新不丢失，与 **Obsidian Prism** 及中文汉化 100% 和平共存）。
 
-[![version](https://img.shields.io/badge/version-v1.3.0-6366f1.svg)](https://github.com/yunjuanyunshu114-byte/antigravity-observer/releases)
-[![Antigravity](https://img.shields.io/badge/Antigravity-2.35.1-8b5cf6.svg)](https://github.com/yunjuanyunshu114-byte/antigravity-observer)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-10b981.svg)](#第二步执行安装)
+[![version](https://img.shields.io/badge/version-v1.4.0--liquid--glass-6366f1.svg)](https://github.com/bericeone/antigravity-observer-liquid-glass)
+[![Architecture](https://img.shields.io/badge/Injection-Zero--ASAR%20CDP-10b981.svg)](#v140-核心更新说明)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-8b5cf6.svg)](#第二步执行安装)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+
+---
+
+## ✨ v1.4.0 核心更新说明
+
+### 1. 彻底告别「更新消失」：免改 `app.asar` 动态 CDP 注入（同 Obsidian Prism 机制）
+- **零修改客户端核心包**：不再修改 Antigravity 的 `resources/app.asar`，彻底解决客户端每次在线更新覆盖 `app.asar` 导致猫娘消失的问题。
+- **随原生 Sidecar 自动拉起**：`sidecars/neko-cockpit/cdp_bridge.cjs` 直接内嵌在 Antigravity 原生插件 Sidecar（`restart_policy: "always"`）中，无需额外常驻命令行窗口；客户端启动时自动通过本地 `DevToolsActivePort`（`127.0.0.1`）连接主窗口并实时注入 `hud/preload_hud.js`。
+- **零依赖双向通信**：使用 Node 22+ 原生 `WebSocket` 与 CDP `Runtime.addBinding('__geminiNekoHudCall')` 桥接所有配置读写、额度采集、上下文拆解与自定义形象/音效上传，无跨域与 CSP 阻碍。
+- **自动维护快捷方式 & 共存**：`setup.cjs` 自动检测并为桌面 / 开始菜单 / 任务栏的 `Antigravity` 快捷方式补齐 `--remote-debugging-port=0`（若已安装 Obsidian Prism 则自动复用，零冲突）。
+- **兼容回退**：保留 `--legacy-asar`（旧版 ASAR 注入）与 `--clean-legacy`（无损清理旧版 `app.asar` 注入块，保留 `AG_ZH` 汉化）。
+
+### 2. 全套界面 Apple Liquid Glass（液态玻璃）重塑
+- **真实边缘光学折射**：启动时预计算超椭圆曲面法线位移贴图，通过 GPU 实时合成 `backdrop-filter` + SVG `feDisplacementMap` 边缘透镜折射，中心清晰易读、四周大圆角呈现真实液态弯曲感。
+- **四大核心表面全面玻璃化**：
+  - **右键遥测详情卡 & 独立设置面板（`.gn-panel-shell`）**：`24px` 大圆角、斜切镜面高光描边（`.gn-glass-rim`）、鼠标跟随流体反光（`.gn-glass-sheen`）、Apple 胶囊滑块与弹簧动效；
+  - **反重力上下文观察大弹窗（`.gn-modal-card`）**：`26px` 液态玻璃主体 + 玻璃质感会话选择器与分桶子卡片；
+  - **左键说话 / 额度 / 提醒气泡（`.gn-thought-body` + `.gn-thought-dot`）**：彻底替换旧版白底深蓝框 SVG 椭圆，升级为 iMessage 风液态玻璃胶囊与两颗立体水滴小气泡（按小水珠 → 中水珠 → 主气泡依次 Q 弹冒出，审查确认提醒自动切为琥珀金流光边框）。
+- **深 / 浅色主题自适应**：自动识别宿主当前明暗主题，动态切换深色烟熏紫玻璃 / 浅色珍珠白玻璃与文字对比度。
+
+---
 
 在 Antigravity 客户端右下角静默陪伴你的专属 **Gemini 猫娘挂件**——平时仅显示贴边主形象，AI 思考时自动切换「吃大米」差分，**出现审查需求、权限确认或提问提示时立即切换专属「确认提醒」差分、响起提示音效并冒泡点名请求主人确认的项目（确认后自动结束并恢复原本状态）**，戳一戳触发 `><` 表情、Q 弹动画、音效与三段式思考气泡，**每轮模型对话结束自动冒泡 10 秒播报本轮消耗额度**；同时保留输入框下方紧凑统计胶囊、可滚动上下文深度观察窗以及 Sidecar 原生侧栏面板。
 
@@ -98,69 +120,53 @@
 ## 📦 详细安装指南
 
 ### 前置要求
-1. 已安装 **Google Antigravity 2.0** 桌面客户端（Windows / macOS / Linux 通用；若安装了中文汉化补丁也可直接叠加，互不冲突）。
-2. 已安装 **Node.js 18+**（请在终端或 PowerShell 中执行 `node -v` 确认输出版本号，例如 `v18.x` / `v20.x` / `v22.x`）。
+1. 已安装 **Google Antigravity 2.x** 桌面客户端（Windows / macOS / Linux 通用；与 Obsidian Prism 及中文汉化完全兼容）。
+2. 已安装 **Node.js 22+**（使用内置 `WebSocket` 实现零依赖 CDP 动态注入；请在终端执行 `node -v` 确认）。
 
 ### 第一步：下载源码
 
 方式 A — 使用 Git 克隆（推荐，后续方便 `git pull` 更新）：
 ```bash
-git clone https://github.com/yunjuanyunshu114-byte/antigravity-observer.git
-cd antigravity-observer
+git clone https://github.com/bericeone/antigravity-observer-liquid-glass.git
+cd antigravity-observer-liquid-glass
 ```
 
 方式 B — 直接下载压缩包：
 在 GitHub 本仓库页面右上角点击 **Code → Download ZIP**，解压到本地文件夹（支持含中文的目录路径）。
 
-### 第二步：执行安装
+### 第二步：执行安装（v1.4.0 免改 `app.asar` 一键部署）
 
 #### 方式 1：Windows 一键双击安装（最推荐）
 进入解压或克隆后的文件夹，直接双击运行：
 ```text
 双击安装观察窗补丁.bat
 ```
-批处理脚本会自动执行以下全部操作：
-1. 关闭当前可能锁定 `app.asar` 的 Antigravity 进程（若正在运行）；
-2. 将 `plugin.json`、`sidecars/neko-cockpit/`、`assets/`（图标、2 套默认皮肤共 10 帧立绘、8 个音效）、`skills/` 等资源同步到 `%USERPROFILE%\.gemini\config\plugins\gemini-neko-cockpit`（若您此前保留过 `hud_prefs.json` 个人配置，会自动无损保留）；
-3. 校验并通过 `src/asar_patcher.js` 安全重写 `app.asar` 末尾注入块（不破坏原有汉化与主体代码）；
-4. 自动重新启动 Antigravity。
+脚本会自动执行以下全部操作（**无需关闭 Antigravity，也无需修改 `app.asar`**）：
+1. 将 `plugin.json`、`sidecars/neko-cockpit/`（含 `cdp_bridge.cjs`）、`hud/preload_hud.js`、`assets/`、`skills/` 等同步到 `%USERPROFILE%\.gemini\config\plugins\gemini-neko-cockpit`（自动无损保留个人 `hud_prefs.json` 与自定义形象/音效）；
+2. 自动检测并为桌面 / 开始菜单 / 任务栏的 `Antigravity` 快捷方式补齐 `--remote-debugging-port=0`（若已装 Obsidian Prism 则自动复用）；
+3. 重启插件 Sidecar，Antigravity 自动拉起新版 Sidecar 后通过本地 CDP 实时注入，数秒内猫娘直接浮现！
 
 #### 方式 2：命令行安装（Windows / macOS / Linux 通用）
 
 ```bash
-# 1. 标准安装：部署 Sidecar 资源 + 构建并尝试写入 app.asar
+# 1. 标准安装（Zero-ASAR 原生插件 + CDP 动态注入，不改 app.asar）
 node setup.cjs
-```
 
-> **提示（若运行 `node setup.cjs` 时 Antigravity 处于打开状态）**：
-> - Windows 下由于 `app.asar` 被运行中的客户端占用，`setup.cjs` 会先完成 Sidecar 插件部署，并把已通过 SHA-256 校验的新版 ASAR 暂存为 `app.asar.neko-staged`；
-> - **Windows 可直接一行结束进程、写入并重启**：
->   ```bash
->   node setup.cjs --kill --relaunch
->   ```
-> - **或者手动完全退出 Antigravity 后应用暂存包**：
->   ```bash
->   node setup.cjs --apply-staged
->   ```
-
-#### 其他安装选项（按需使用）
-```bash
-# Antigravity 未安装在默认路径时，手动指定其 resources 目录：
-node setup.cjs --install-dir "D:\Programs\Antigravity\resources"
-
-# 仅安装 Sidecar 侧栏（不改动客户端 app.asar，适合只想用右侧伴生面板的用户）：
-node setup.cjs --sidecar-only
-```
-
-### 第三步：安装状态校验
-```bash
-# 查看插件文件与 app.asar 补丁注入状态
+# 2. 查看插件与实时 CDP 注入状态
 node setup.cjs --check
 
-# 执行全部 10 项运行契约自检（检查资源同步、ASAR、Transcript/Annotations、Language Server RPC 等）
+# 3. 执行运行契约自检
 node setup.cjs --doctor
 ```
-当 `node setup.cjs --check` 返回 `hudMainPatched: true`、`hudPreloadPatched: true` 且 `node setup.cjs --doctor` 显示 `10 passed, 0 warnings, 0 failed` 时，代表已完全安装就绪。
+
+#### 其他可选维护命令
+```bash
+# 如之前安装过旧版 v1.3.0 的 app.asar 补丁，可无损清理还原（保留 AG_ZH 汉化）：
+node setup.cjs --clean-legacy
+
+# 仅在无法启用 --remote-debugging-port=0 时才需回退旧版 ASAR 注入：
+node setup.cjs --legacy-asar --kill --relaunch
+```
 
 ---
 

@@ -1,10 +1,106 @@
 // ===== GEMINI_NEKO_HUD_BEGIN =====
 (function () {
   try {
-    if (window.top !== window || globalThis.__GEMINI_NEKO_PRELOAD_HUD__) return;
-    globalThis.__GEMINI_NEKO_PRELOAD_HUD__ = true;
+    const HUD_BUILD_TAG = 'v1.4.0-cdp-liquid-glass';
+    if (window.top !== window) return;
+    if (globalThis.__GEMINI_NEKO_PRELOAD_HUD__ === HUD_BUILD_TAG) return;
+    if (typeof globalThis.__GEMINI_NEKO_HUD_DISPOSE__ === 'function') {
+      try { globalThis.__GEMINI_NEKO_HUD_DISPOSE__(); } catch {}
+    }
+    globalThis.__GEMINI_NEKO_PRELOAD_HUD__ = HUD_BUILD_TAG;
 
-    const { ipcRenderer } = require('electron');
+    function pickLocalFileAsDataUrl(accept, maxBytes) {
+      return new Promise((resolve) => {
+        try {
+          const inp = document.createElement('input');
+          inp.type = 'file';
+          inp.accept = accept;
+          inp.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0;';
+          let settled = false;
+          const done = (val) => {
+            if (settled) return;
+            settled = true;
+            try { inp.remove(); } catch {}
+            resolve(val);
+          };
+          inp.addEventListener('change', () => {
+            const file = inp.files && inp.files[0];
+            if (!file) { done({ ok: false, canceled: true }); return; }
+            if (file.size <= 0 || file.size > maxBytes) {
+              done({ ok: false, error: `文件为空或超过 ${Math.round(maxBytes / (1024 * 1024))}MB 限制` });
+              return;
+            }
+            const reader = new FileReader();
+            reader.onload = () => done({ ok: true, name: file.name, dataUrl: String(reader.result || '') });
+            reader.onerror = () => done({ ok: false, error: '读取本地文件失败' });
+            reader.readAsDataURL(file);
+          });
+          inp.addEventListener('cancel', () => done({ ok: false, canceled: true }));
+          (document.body || document.documentElement).appendChild(inp);
+          inp.click();
+        } catch (err) {
+          resolve({ ok: false, error: (err && err.message) || '打开文件选择器失败' });
+        }
+      });
+    }
+
+    const ipcRenderer = (() => {
+      try {
+        if (typeof require === 'function') {
+          const el = require('electron');
+          if (el && el.ipcRenderer && typeof el.ipcRenderer.invoke === 'function') {
+            return el.ipcRenderer;
+          }
+        }
+      } catch {}
+
+      let cdpSeq = 0;
+      const cdpPending = new Map();
+      globalThis.__GEMINI_NEKO_CDP_RESOLVE__ = (id, ok, payload) => {
+        const entry = cdpPending.get(id);
+        if (!entry) return;
+        cdpPending.delete(id);
+        clearTimeout(entry.timer);
+        if (ok) entry.resolve(payload);
+        else entry.reject(new Error(typeof payload === 'string' ? payload : 'CDP bridge error'));
+      };
+
+      const callCdp = (channel, args) => new Promise((resolve, reject) => {
+        const bindFn = globalThis.__geminiNekoHudCall;
+        if (typeof bindFn !== 'function') {
+          reject(new Error('CDP bridge unavailable'));
+          return;
+        }
+        const id = ++cdpSeq;
+        const timer = setTimeout(() => {
+          if (cdpPending.delete(id)) reject(new Error(`CDP timeout: ${channel}`));
+        }, 12000);
+        cdpPending.set(id, { resolve, reject, timer });
+        try {
+          bindFn(JSON.stringify({ id, channel, args }));
+        } catch (err) {
+          cdpPending.delete(id);
+          clearTimeout(timer);
+          reject(err);
+        }
+      });
+
+      return {
+        invoke: async (channel, ...args) => {
+          if (channel === 'neko-hud:pick-frame') {
+            const picked = await pickLocalFileAsDataUrl('image/png,image/webp,image/jpeg,image/gif', 6 * 1024 * 1024);
+            if (!picked || !picked.ok) return picked || { ok: false, canceled: true };
+            return callCdp('neko-hud:save-custom-frame', [args[0] || 'idle', picked.name, picked.dataUrl]);
+          }
+          if (channel === 'neko-hud:pick-audio') {
+            const picked = await pickLocalFileAsDataUrl('audio/*,.wav,.mp3,.ogg,.m4a,.aac,.flac,.webm', 8 * 1024 * 1024);
+            if (!picked || !picked.ok) return picked || { ok: false, canceled: true };
+            return callCdp('neko-hud:save-custom-audio', [picked.name, picked.dataUrl]);
+          }
+          return callCdp(channel, args);
+        }
+      };
+    })();
 
     const IDS = {
       style: 'gemini-neko-hud-style',
@@ -3898,6 +3994,18 @@
             refreshTelemetry(busy);
           }
         }, 250);
+
+        globalThis.__GEMINI_NEKO_HUD_DISPOSE__ = () => {
+          try { if (hud.pollTimer) clearInterval(hud.pollTimer); } catch {}
+          try { obs.disconnect(); } catch {}
+          try { suspendAudioNow(); } catch {}
+          for (const elId of [IDS.petRoot, IDS.stats, IDS.modal, IDS.style, IDS.svgDefs]) {
+            try {
+              const node = document.getElementById(elId);
+              if (node) node.remove();
+            } catch {}
+          }
+        };
       };
 
       if (document.readyState === 'loading') {

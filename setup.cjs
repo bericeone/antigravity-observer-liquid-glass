@@ -7,6 +7,7 @@ const os = require('node:os');
 const http = require('node:http');
 const { execFileSync, spawn } = require('node:child_process');
 const { readAsarLayout, patchAsarArchive, validateAsarCandidate } = require('./src/asar_patcher');
+const { listAntigravityCdpPages, ensureAntigravityShortcuts } = require('./sidecars/neko-cockpit/cdp_bridge.cjs');
 
 const REPO_ROOT = __dirname;
 const PLUGIN_ID = 'gemini-neko-cockpit';
@@ -16,6 +17,7 @@ const GEMINI_CONFIG_DIR = process.env.ANTIGRAVITY_CONFIG_DIR
 
 const PLUGIN_DEST_DIR = path.join(GEMINI_CONFIG_DIR, 'plugins', PLUGIN_ID);
 const SIDECAR_DEST_DIR = path.join(PLUGIN_DEST_DIR, 'sidecars', 'neko-cockpit');
+const HUD_DEST_DIR = path.join(PLUGIN_DEST_DIR, 'hud');
 const ASSETS_DEST_DIR = path.join(PLUGIN_DEST_DIR, 'assets');
 const SKILL_DEST_DIR = path.join(PLUGIN_DEST_DIR, 'skills', PLUGIN_ID);
 
@@ -113,6 +115,7 @@ function restartRunningSidecarServer() {
 function installSidecarPlugin() {
   const nodeBin = resolveNodeExecutable();
   fs.mkdirSync(SIDECAR_DEST_DIR, { recursive: true });
+  fs.mkdirSync(HUD_DEST_DIR, { recursive: true });
   fs.mkdirSync(ASSETS_DEST_DIR, { recursive: true });
   fs.mkdirSync(SKILL_DEST_DIR, { recursive: true });
 
@@ -180,15 +183,19 @@ function installSidecarPlugin() {
     'utf8'
   );
 
-  for (const filename of ['server.cjs', 'ui.html']) {
+  for (const filename of ['server.cjs', 'cdp_bridge.cjs', 'ui.html']) {
     fs.copyFileSync(
       path.join(REPO_ROOT, 'sidecars', 'neko-cockpit', filename),
       path.join(SIDECAR_DEST_DIR, filename)
     );
   }
+  fs.copyFileSync(
+    path.join(REPO_ROOT, 'hud', 'preload_hud.js'),
+    path.join(HUD_DEST_DIR, 'preload_hud.js')
+  );
 
   restartRunningSidecarServer();
-  return { nodeBin, pluginDir: PLUGIN_DEST_DIR, sidecarDir: SIDECAR_DEST_DIR };
+  return { nodeBin, pluginDir: PLUGIN_DEST_DIR, sidecarDir: SIDECAR_DEST_DIR, hudDir: HUD_DEST_DIR };
 }
 
 function buildPatchedAsar(resourcesDir, stripOnly = false) {
@@ -337,12 +344,14 @@ function checkAsarStatus(resourcesDir) {
   return out;
 }
 
-function checkStatus(resourcesDir) {
+async function checkStatus(resourcesDir) {
   const pluginOk = fs.existsSync(path.join(PLUGIN_DEST_DIR, 'plugin.json'));
   const sidecarOk =
     fs.existsSync(path.join(SIDECAR_DEST_DIR, 'sidecar.json')) &&
     fs.existsSync(path.join(SIDECAR_DEST_DIR, 'server.cjs')) &&
+    fs.existsSync(path.join(SIDECAR_DEST_DIR, 'cdp_bridge.cjs')) &&
     fs.existsSync(path.join(SIDECAR_DEST_DIR, 'ui.html'));
+  const hudBundleOk = fs.existsSync(path.join(HUD_DEST_DIR, 'preload_hud.js'));
   const assetsOk =
     fs.existsSync(path.join(ASSETS_DEST_DIR, 'logo.png')) &&
     fs.existsSync(path.join(ASSETS_DEST_DIR, 'frames', 'idle.webp')) &&
@@ -360,18 +369,27 @@ function checkStatus(resourcesDir) {
     fs.existsSync(path.join(ASSETS_DEST_DIR, 'sounds', 'review_alert.wav'));
   const skillOk = fs.existsSync(path.join(SKILL_DEST_DIR, 'SKILL.md'));
   const asarStatus = checkAsarStatus(resourcesDir);
+  const cdpProbe = await listAntigravityCdpPages().catch(() => ({ ok: false, port: null, pages: [], reason: 'probe_failed' }));
 
   const report = {
+    mode: 'cdp-zero-asar',
     platform: process.platform,
     configDir: GEMINI_CONFIG_DIR,
     pluginInstalled: pluginOk,
     sidecarInstalled: sidecarOk,
+    hudBundleInstalled: hudBundleOk,
     assetsInstalled: assetsOk,
     skillInstalled: skillOk,
+    cdpStatus: {
+      reachable: Boolean(cdpProbe.ok),
+      port: cdpProbe.port,
+      mainPages: Array.isArray(cdpProbe.pages) ? cdpProbe.pages.length : 0,
+      reason: cdpProbe.ok ? 'ready' : (cdpProbe.reason || 'unavailable')
+    },
     asarStatus
   };
   console.log(JSON.stringify(report, null, 2));
-  if (!pluginOk || !sidecarOk || !assetsOk || !skillOk) process.exitCode = 1;
+  if (!pluginOk || !sidecarOk || !hudBundleOk || !assetsOk || !skillOk) process.exitCode = 1;
 }
 
 async function runDoctor(args, resourcesDir) {
@@ -381,6 +399,10 @@ async function runDoctor(args, resourcesDir) {
   localSrv.refreshIndex({ force: true });
   const diag = await localSrv.runDiagnostics({ refresh: true, offlineMode: true });
   const asarStatus = checkAsarStatus(resourcesDir);
+  const cdpProbe = await listAntigravityCdpPages().catch(() => ({ ok: false, port: null, pages: [], reason: 'probe_failed' }));
+  const cdpBridgeReady =
+    fs.existsSync(path.join(SIDECAR_DEST_DIR, 'cdp_bridge.cjs')) &&
+    fs.existsSync(path.join(HUD_DEST_DIR, 'preload_hud.js'));
 
   const contracts = [
     {
@@ -389,6 +411,7 @@ async function runDoctor(args, resourcesDir) {
       status:
         fs.existsSync(path.join(PLUGIN_DEST_DIR, 'plugin.json')) &&
         fs.existsSync(path.join(SIDECAR_DEST_DIR, 'server.cjs')) &&
+        cdpBridgeReady &&
         fs.existsSync(path.join(ASSETS_DEST_DIR, 'logo.png')) &&
         fs.existsSync(path.join(ASSETS_DEST_DIR, 'frames', 'idle.webp')) &&
         fs.existsSync(path.join(ASSETS_DEST_DIR, 'frames', 'wait.webp')) &&
@@ -402,13 +425,15 @@ async function runDoctor(args, resourcesDir) {
     },
     {
       id: 'neko_window_hud_patch',
-      title: 'In-Window Context Observer & Input Stats Bar ASAR Bridge',
-      status: asarStatus.hudMainPatched && asarStatus.hudPreloadPatched ? 'pass' : (asarStatus.stagedReady ? 'warn' : 'fail'),
-      detail: asarStatus.hudMainPatched && asarStatus.hudPreloadPatched
-        ? `Patched inside app.asar (AG_ZH intact: ${asarStatus.zhLocalizationIntact})`
-        : (asarStatus.stagedReady
-            ? 'Candidate ASAR staged; run 双击安装观察窗补丁.bat while Antigravity is closed to apply.'
-            : 'ASAR bridge not installed yet.')
+      title: 'In-Window Context Observer & Catgirl HUD Injection (Zero-ASAR CDP)',
+      status: (cdpBridgeReady && (cdpProbe.ok || (asarStatus.hudMainPatched && asarStatus.hudPreloadPatched)))
+        ? 'pass'
+        : (cdpBridgeReady ? 'warn' : 'fail'),
+      detail: cdpProbe.ok
+        ? `Zero-ASAR CDP live on 127.0.0.1:${cdpProbe.port} (${cdpProbe.pages.length} main page(s), app.asar untouched)`
+        : (cdpBridgeReady
+            ? 'Zero-ASAR CDP module installed; launch Antigravity via patched shortcut (--remote-debugging-port=0) to attach.'
+            : 'CDP bridge not installed yet.')
     },
     ...(diag.contracts || [])
   ];
@@ -435,12 +460,29 @@ async function main() {
   const resourcesDir = resolveAntigravityResourcesDir(explicitDir);
 
   if (args.includes('--check')) {
-    checkStatus(resourcesDir);
+    await checkStatus(resourcesDir);
     return;
   }
 
   if (args.includes('--doctor')) {
     await runDoctor(args, resourcesDir);
+    return;
+  }
+
+  if (args.includes('--clean-legacy')) {
+    if (resourcesDir && fs.existsSync(path.join(resourcesDir, 'app.asar'))) {
+      const status = checkAsarStatus(resourcesDir);
+      if (status.hudMainPatched || status.hudPreloadPatched) {
+        const res = buildPatchedAsar(resourcesDir, true);
+        if (res.ok) {
+          const swap = trySwapStagedAsar(res.asarPath, res.stagedPath, args.includes('--kill'));
+          console.log('[gemini-neko-cockpit] Legacy ASAR cleanup:', swap);
+          if (swap.applied && args.includes('--relaunch')) relaunchAntigravityWindows(resourcesDir);
+        }
+      } else {
+        console.log('[gemini-neko-cockpit] app.asar is already clean (no legacy HUD patch found).');
+      }
+    }
     return;
   }
 
@@ -450,12 +492,15 @@ async function main() {
       fs.rmSync(PLUGIN_DEST_DIR, { recursive: true, force: true });
     }
     if (resourcesDir && fs.existsSync(path.join(resourcesDir, 'app.asar'))) {
-      const res = buildPatchedAsar(resourcesDir, true);
-      if (res.ok) {
-        const allowKill = args.includes('--kill');
-        const swap = trySwapStagedAsar(res.asarPath, res.stagedPath, allowKill);
-        console.log('[gemini-neko-cockpit] Uninstall ASAR swap:', swap);
-        if (swap.applied && args.includes('--relaunch')) relaunchAntigravityWindows(resourcesDir);
+      const status = checkAsarStatus(resourcesDir);
+      if (status.hudMainPatched || status.hudPreloadPatched) {
+        const res = buildPatchedAsar(resourcesDir, true);
+        if (res.ok) {
+          const allowKill = args.includes('--kill');
+          const swap = trySwapStagedAsar(res.asarPath, res.stagedPath, allowKill);
+          console.log('[gemini-neko-cockpit] Uninstall legacy ASAR swap:', swap);
+          if (swap.applied && args.includes('--relaunch')) relaunchAntigravityWindows(resourcesDir);
+        }
       }
     }
     console.log('[gemini-neko-cockpit] Uninstalled cleanly.');
@@ -476,22 +521,42 @@ async function main() {
     return;
   }
 
-  // Default install:
+  // Default install (v1.4.0+ Zero-ASAR Dynamic CDP Native Plugin Mode):
   const sidecarRes = installSidecarPlugin();
-  console.log('[gemini-neko-cockpit] Sidecar plugin installed:', sidecarRes.pluginDir);
+  console.log('[gemini-neko-cockpit] Native plugin & Zero-ASAR CDP bridge installed:', sidecarRes.pluginDir);
   console.log('  Sidecar pill: [反重力观察窗](sidecar://gemini-neko-cockpit/neko-cockpit/ui.html)');
 
+  if (!args.includes('--legacy-asar')) {
+    const shortcuts = ensureAntigravityShortcuts();
+    if (shortcuts.supported) {
+      console.log(
+        `[gemini-neko-cockpit] Shortcuts (--remote-debugging-port=0): newly patched ${shortcuts.patched.length}, already ready ${shortcuts.alreadySet.length}`
+      );
+    }
+    const cdpProbe = await listAntigravityCdpPages().catch(() => ({ ok: false, port: null, pages: [] }));
+    if (cdpProbe.ok) {
+      console.log(
+        `[gemini-neko-cockpit] Live Antigravity CDP detected on 127.0.0.1:${cdpProbe.port} (${cdpProbe.pages.length} main window(s)) — Sidecar will auto-inject Liquid Glass HUD immediately with ZERO app.asar modification!`
+      );
+    } else {
+      console.log(
+        '[gemini-neko-cockpit] Zero-ASAR CDP bridge is ready. Relaunch Antigravity once via a desktop/start-menu/taskbar shortcut (--remote-debugging-port=0) to activate live injection (survives all future Antigravity updates!).'
+      );
+    }
+    return;
+  }
+
+  // Optional legacy ASAR mode (only when explicitly requested via --legacy-asar):
   if (resourcesDir && !args.includes('--sidecar-only')) {
     const built = buildPatchedAsar(resourcesDir, false);
     if (built.ok) {
       const swap = trySwapStagedAsar(built.asarPath, built.stagedPath, args.includes('--kill'));
       if (swap.applied) {
-        console.log('[gemini-neko-cockpit] Window HUD & Context Observer ASAR bridge applied!');
+        console.log('[gemini-neko-cockpit] Legacy Window HUD & Context Observer ASAR bridge applied!');
         if (args.includes('--relaunch')) relaunchAntigravityWindows(resourcesDir);
       } else {
-        console.log('[gemini-neko-cockpit] Antigravity is running; ASAR bridge validated & staged at:');
+        console.log('[gemini-neko-cockpit] Antigravity is running; legacy ASAR bridge validated & staged at:');
         console.log('  ', built.stagedPath);
-        console.log('  Close Antigravity and run `双击安装观察窗补丁.bat` (or `node setup.cjs --apply-staged --kill --relaunch`) to activate the Gemini catgirl widget & context observer.');
         if (args.includes('--kill')) process.exitCode = 1;
       }
     }

@@ -7587,6 +7587,14 @@ class AgyCockpitServer {
       return;
     }
 
+    if (req.method === 'GET' && pathname === '/api/cdp-status') {
+      sendJson(res, 200, {
+        ok: true,
+        cdp: this.cdpBridge ? this.cdpBridge.getStatus() : { mode: 'cdp-zero-asar', attachedCount: 0, lastError: 'not started' }
+      });
+      return;
+    }
+
     sendJson(res, 404, { error: 'Not Found' });
   }
 
@@ -7633,6 +7641,17 @@ class AgyCockpitServer {
         // Local assembled plugin: skip upstream agy-cockpit remote update overwrite
         this.pluginUpdateTimer = setInterval(() => void this.checkPluginUpdate(false), PLUGIN_UPDATE_CHECK_INTERVAL_MS);
         this.pluginUpdateTimer.unref?.();
+        try {
+          if (process.env.NEKO_DISABLE_CDP !== '1') {
+            const { NekoCdpBridge } = require('./cdp_bridge.cjs');
+            this.cdpBridge = new NekoCdpBridge({
+              getServerInfo: () => ({ host: BIND_HOST, port: this.port, token: this.token || '' })
+            });
+            this.cdpBridge.start();
+          }
+        } catch (err) {
+          console.error('[agy-cockpit] CDP bridge init warning:', err && err.message ? err.message : err);
+        }
         resolve(srv);
       });
     });
@@ -7648,6 +7667,10 @@ class AgyCockpitServer {
   }
 
   async stop() {
+    if (this.cdpBridge) {
+      try { this.cdpBridge.stop(); } catch {}
+      this.cdpBridge = null;
+    }
     if (this.pluginUpdateTimer) {
       clearInterval(this.pluginUpdateTimer);
       this.pluginUpdateTimer = null;
